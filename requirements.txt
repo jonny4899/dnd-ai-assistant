@@ -1,0 +1,10 @@
+SQLAlchemy==2.0.43
+alembic==1.16.5
+psycopg[binary]==3.3.9
+python-dotenv==1.0.1
+httpx==0.28.1
+PyMuPDF==1.28.2
+python-telegram-bot==22.8
+
+# тесты
+pytest==9.2.0
