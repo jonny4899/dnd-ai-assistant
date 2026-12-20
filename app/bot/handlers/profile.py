@@ -14,14 +14,14 @@ from app.services import stats, users
 
 def _profile(telegram_id: int, first_name: str) -> tuple[str, stats.Profile]:
     with SessionLocal() as db:
-        user = users.get_or_create(db, telegram_id, first_name)
+        user = users.get(db, telegram_id, first_name)
         db.commit()
         return user.edition, stats.user_profile(db, user.id)
 
 
 def _clear(telegram_id: int, first_name: str) -> int:
     with SessionLocal() as db:
-        return users.clear_history(db, users.get_or_create(db, telegram_id, first_name))
+        return users.clear_history(db, users.get(db, telegram_id, first_name))
 
 
 def _profile_text(name: str, edition: str, profile: stats.Profile) -> str:

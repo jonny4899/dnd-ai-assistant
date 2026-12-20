@@ -9,6 +9,7 @@ from telegram.ext import Application, CallbackQueryHandler, CommandHandler, Cont
 
 from app.bot import keyboards, texts
 from app.bot.common import answer_query, callback_arg, show_screen
+from app.config import settings
 from app.database import SessionLocal
 from app.services import progress, users
 
@@ -24,7 +25,7 @@ class MenuData:
 
 def _menu_data(telegram_id: int, first_name: str) -> MenuData:
     with SessionLocal() as db:
-        user = users.get_or_create(db, telegram_id, first_name)
+        user = users.get(db, telegram_id, first_name)
         items = progress.get_progress(db, user)
         db.commit()
         left = [item.topic for item in items if item.status != "completed"]
@@ -38,12 +39,12 @@ def _menu_data(telegram_id: int, first_name: str) -> MenuData:
 
 def _set_edition(telegram_id: int, first_name: str, edition: str) -> None:
     with SessionLocal() as db:
-        users.set_edition(db, users.get_or_create(db, telegram_id, first_name), edition)
+        users.set_edition(db, users.get(db, telegram_id, first_name), edition)
 
 
 def _new_dialog(telegram_id: int, first_name: str) -> None:
     with SessionLocal() as db:
-        users.start_new_dialog(db, users.get_or_create(db, telegram_id, first_name))
+        users.start_new_dialog(db, users.get(db, telegram_id, first_name))
 
 
 async def show_menu(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
@@ -67,7 +68,11 @@ async def _render_menu(update: Update, context: ContextTypes.DEFAULT_TYPE) -> No
 
 async def show_help(update: Update, _context: ContextTypes.DEFAULT_TYPE) -> None:
     await answer_query(update)
-    await show_screen(update, texts.HELP, keyboards.back_to_menu())
+    await show_screen(
+        update,
+        texts.HELP.format(limit=settings.daily_question_limit),
+        keyboards.back_to_menu(),
+    )
 
 
 async def show_editions(update: Update, _context: ContextTypes.DEFAULT_TYPE) -> None:

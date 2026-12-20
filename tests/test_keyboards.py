@@ -74,6 +74,9 @@ def test_every_button_has_handler():
         keyboards.dice(),
         keyboards.profile(),
         keyboards.clear_confirm(),
+        keyboards.admin_users([(1, "Имя", False)], page=2, has_next=True),
+        keyboards.admin_user(1, blocked=False),
+        keyboards.admin_user(1, blocked=True),
     ]
     for markup in markups:
         for data in callbacks(markup):

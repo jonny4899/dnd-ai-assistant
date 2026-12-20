@@ -6,6 +6,7 @@
 приходит в несколько раз дольше.
 """
 
+import json
 import re
 
 import httpx
@@ -43,24 +44,40 @@ def _post(path: str, payload: dict) -> dict:
     return response.json()
 
 
-def complete(messages: list[dict]) -> str:
-    """Отправляет диалог модели и возвращает текст ответа."""
-    data = _post(
-        "/api/chat",
-        {
-            "model": settings.ollama_model,
-            "messages": messages,
-            "stream": False,
-            "think": False,
-            "keep_alive": settings.ollama_keep_alive,
-            "options": _options(),
-        },
-    )
+def _chat(messages: list[dict], **extra) -> str:
+    payload = {
+        "model": settings.ollama_model,
+        "messages": messages,
+        "stream": False,
+        "think": False,
+        "keep_alive": settings.ollama_keep_alive,
+        "options": _options(),
+    }
+    data = _post("/api/chat", payload | extra)
     content = data.get("message", {}).get("content", "")
     content = _THINK_BLOCK.sub("", content).strip()
     if not content:
         raise LLMError("модель вернула пустой ответ")
     return content
+
+
+def complete(messages: list[dict]) -> str:
+    """Отправляет диалог модели и возвращает текст ответа."""
+    return _chat(messages)
+
+
+def choose(messages: list[dict], options: list[str]) -> str:
+    """Просит модель выбрать один вариант из списка. Другого текста она вернуть не может."""
+    schema = {
+        "type": "object",
+        "properties": {"answer": {"type": "string", "enum": options}},
+        "required": ["answer"],
+    }
+    content = _chat(messages, format=schema, options=_options() | {"temperature": 0})
+    try:
+        return json.loads(content)["answer"]
+    except (ValueError, KeyError) as exc:
+        raise LLMError("модель вернула ответ не в том формате") from exc
 
 
 def warm_up() -> None:

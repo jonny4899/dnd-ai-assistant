@@ -10,6 +10,8 @@ load_dotenv(Path(__file__).resolve().parent.parent / ".env")
 for name in ("DATABASE_URL", "OWNER_DATABASE_URL"):
     os.environ[name] = os.environ[name].rsplit("/", 1)[0] + "/dnd_test"
 os.environ["TELEGRAM_BOT_TOKEN"] = "123456:TEST-TOKEN"
+os.environ["ADMIN_TELEGRAM_ID"] = "7001"
+os.environ["DAILY_QUESTION_LIMIT"] = "30"
 
 import pytest  # noqa: E402
 from alembic import command  # noqa: E402
@@ -65,6 +67,7 @@ def fake_llm(monkeypatch):
         return "Бросьте **к20** [1]."
 
     monkeypatch.setattr(llm, "complete", complete)
+    monkeypatch.setattr(llm, "choose", lambda messages, options: "dnd")
     return calls
 
 

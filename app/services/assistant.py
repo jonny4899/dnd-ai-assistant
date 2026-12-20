@@ -1,5 +1,6 @@
 """Логика ассистента: поиск по правилам, сборка промпта, вызов модели, сохранение ответа."""
 
+import re
 from dataclasses import dataclass
 
 from sqlalchemy import func, select
@@ -7,8 +8,9 @@ from sqlalchemy.orm import Session
 
 from app.config import settings
 from app.models import EDITIONS, ChatSession, Document, Message, MessageSource, Topic, User
-from app.services import llm, progress, users
+from app.services import access, llm, progress, users
 from app.services.search import search_documents
+from app.services.topic_check import is_about_game
 
 # Модель маленькая (2 млрд параметров), поэтому инструкции короткие и прямые:
 # длинный промпт она выполняет хуже.
@@ -23,6 +25,12 @@ SYSTEM_PROMPT = """\
 - Порядок действий (создание персонажа, ход в бою) расписывай нумерованными шагами.
 - После каждого правила ставь номер фрагмента в квадратных скобках, например [2].
 - Используй Markdown: короткие абзацы, списки, **жирный** для терминов. Заголовки не нужны."""
+
+# Повторяет требование о ссылках в самом конце запроса: если оно стоит только
+# в системном промпте, модель пропускает номера почти в половине ответов.
+REFERENCE_REMINDER = (
+    "Ответь по фрагментам выше. После каждого правила поставь номер фрагмента, например [2]."
+)
 
 EDITION_RULE = (
     "Ученик играет по правилам редакции {edition} года. Контекст взят только из этой "
@@ -39,6 +47,16 @@ LESSON_RULE = """\
 Проведи мини-урок по теме «{topic}». План: 1) что это и зачем нужно в игре; \
 2) главные правила по шагам; 3) короткий пример из игровой ситуации; 4) в конце \
 один вопрос для самопроверки. Урок должен уместиться на одном экране телефона."""
+
+REFERENCE_RE = re.compile(r" ?\[(\d+)\]")
+
+
+class OffTopicError(Exception):
+    """Вопрос не относится к D&D."""
+
+
+class NothingFoundError(Exception):
+    """В книгах нет подходящих фрагментов."""
 
 
 @dataclass
@@ -87,6 +105,11 @@ def _format_context(documents: list[Document], with_edition: bool = False) -> st
     return "\n\n---\n\n".join(parts)
 
 
+def _previous_question(session: ChatSession) -> str | None:
+    questions = [m.content for m in session.messages if m.role == "user"]
+    return questions[-1] if questions else None
+
+
 def _history(session: ChatSession) -> list[dict]:
     recent = session.messages[-settings.history_size :]
     return [{"role": m.role, "content": m.content} for m in recent]
@@ -100,6 +123,13 @@ def _retrieve(db: Session, query: str, edition: str, mode: str) -> list[Document
             documents += search_documents(db, query, ed, per_edition)
         return documents
     return search_documents(db, query, edition, settings.search_limit)
+
+
+def _drop_wrong_references(answer: str, count: int) -> str:
+    """Убирает ссылки на фрагменты, которых модель не получала: иногда она их выдумывает."""
+    return REFERENCE_RE.sub(
+        lambda match: match.group(0) if 1 <= int(match.group(1)) <= count else "", answer
+    )
 
 
 def _save_answer(
@@ -133,9 +163,23 @@ def _lesson_hint(db: Session, user: User) -> Topic | None:
 
 def ask(db: Session, user: User, question: str, mode: str) -> Reply:
     """Отвечает на вопрос в текущем диалоге. При LLMError в базу ничего не пишется."""
+    access.count_question(db, user)
     session = users.current_session(db, user)
     edition = user.edition
+    previous = _previous_question(session)
+    if not is_about_game(question, previous):
+        # Отказ в диалог не попадает, но попытка засчитывается в дневной лимит.
+        db.commit()
+        raise OffTopicError
+
     documents = _retrieve(db, question, edition, mode)
+    if not documents and previous:
+        # «А можно пример?» само ничего не найдёт, ищем по прошлому вопросу.
+        documents = _retrieve(db, previous, edition, mode)
+    if not documents:
+        # Без фрагментов модель отвечала бы из своей памяти, поэтому она не вызывается.
+        db.commit()
+        raise NothingFoundError
 
     system = [SYSTEM_PROMPT, _learner_profile(db, user)]
     system.append(COMPARE_RULE if mode == "compare" else EDITION_RULE.format(edition=edition))
@@ -145,10 +189,11 @@ def ask(db: Session, user: User, question: str, mode: str) -> Reply:
         *_history(session),
         {
             "role": "user",
-            "content": f"Контекст из правил:\n{context}\n\nВопрос новичка: {question}",
+            "content": f"Контекст из правил:\n{context}\n\nВопрос новичка: {question}\n\n"
+            f"{REFERENCE_REMINDER}",
         },
     ]
-    answer = llm.complete(messages)
+    answer = _drop_wrong_references(llm.complete(messages), len(documents))
 
     db.add(Message(session=session, role="user", content=question, mode=mode, edition=edition))
     message = _save_answer(db, session, answer, mode, edition, documents)
@@ -169,6 +214,7 @@ def ask(db: Session, user: User, question: str, mode: str) -> Reply:
 
 
 def give_lesson(db: Session, user: User, topic: Topic) -> Reply:
+    access.count_question(db, user)
     session = users.current_session(db, user)
     edition = user.edition
     documents = search_documents(db, topic.lesson_query, edition, settings.search_limit)
@@ -186,6 +232,7 @@ def give_lesson(db: Session, user: User, topic: Topic) -> Reply:
     answer = llm.complete(
         [{"role": "system", "content": system}, {"role": "user", "content": request}]
     )
+    answer = _drop_wrong_references(answer, len(documents))
 
     db.add(
         Message(

@@ -13,6 +13,9 @@ load_dotenv(BASE_DIR / ".env")
 @dataclass(frozen=True)
 class Settings:
     telegram_bot_token: str = os.getenv("TELEGRAM_BOT_TOKEN", "")
+    # Telegram ID администратора: ему открыта команда /admin.
+    admin_telegram_id: int = int(os.getenv("ADMIN_TELEGRAM_ID") or 0)
+    daily_question_limit: int = int(os.getenv("DAILY_QUESTION_LIMIT") or 30)
 
     # Локальная языковая модель, запущенная в Ollama.
     ollama_url: str = os.getenv("OLLAMA_URL", "http://127.0.0.1:11434").rstrip("/")

@@ -6,13 +6,15 @@ from sqlalchemy.exc import ProgrammingError
 
 from app.database import OwnerSession
 from app.models import ChatSession, Message, MessageSource, Topic, User
-from app.services import answers, assistant, dice, llm, progress, stats, users
+from app.services import access, answers, assistant, dice, llm, progress, stats, users
 from app.services.indexer import SourceEntry
 from app.services.search import search_documents
 
 
 def make_user(db, telegram_id: int, name: str = "Фродо") -> User:
-    user = users.get_or_create(db, telegram_id, name)
+    if users.find(db, telegram_id) is None:
+        access.add_user(db, telegram_id, name)
+    user = users.get(db, telegram_id, name)
     db.commit()
     return user
 
@@ -41,6 +43,14 @@ def test_answer_is_saved_with_sources(db, fake_llm):
     assert [(r.title, r.pages, r.section) for r in refs] == [
         ("Книга игрока", "стр. 12", "Правила › Преимущество")
     ]
+
+
+def test_wrong_reference_is_removed_from_answer(db, monkeypatch, fake_llm):
+    user = make_user(db, 1021)
+    # Модели передан один фрагмент, а ссылается она ещё и на седьмой.
+    monkeypatch.setattr(llm, "complete", lambda messages: "Бросьте к20 [1] дважды [7].")
+    reply = assistant.ask(db, user, "Как работает преимущество?", "question")
+    assert reply.content == "Бросьте к20 [1] дважды."
 
 
 def test_page_image_takes_pdf_page_with_offset(db, monkeypatch):
@@ -86,10 +96,10 @@ def test_history_is_reset_by_new_dialog(db, fake_llm):
 def test_edition_filters_rules(db, fake_llm):
     user = make_user(db, 1007)
     users.set_edition(db, user, "2014")
-    reply = assistant.ask(db, user, "Что такое преимущество?", "question")
-    # Тестовый фрагмент есть только в редакции 2024.
-    assert reply.source_count == 0
-    assert db.get(Message, reply.message_id).edition == "2014"
+    # Тестовый фрагмент есть только в редакции 2024, без фрагментов модель не вызывается.
+    with pytest.raises(assistant.NothingFoundError):
+        assistant.ask(db, user, "Что такое преимущество?", "question")
+    assert fake_llm == []
 
 
 def test_compare_searches_both_editions(db, fake_llm):
@@ -103,6 +113,7 @@ def test_model_error_saves_nothing(db, monkeypatch):
     def broken(_messages):
         raise llm.LLMError("нет связи")
 
+    monkeypatch.setattr(llm, "choose", lambda messages, options: "dnd")
     monkeypatch.setattr(llm, "complete", broken)
     user = make_user(db, 1009)
     with pytest.raises(llm.LLMError):
@@ -125,7 +136,7 @@ def test_lesson_moves_topic_to_in_progress(db, fake_llm):
 
 def test_lesson_is_suggested_every_fifth_question(db, fake_llm):
     user = make_user(db, 1011)
-    replies = [assistant.ask(db, user, f"Вопрос {i}", "question") for i in range(5)]
+    replies = [assistant.ask(db, user, f"Преимущество {i}", "question") for i in range(5)]
     assert [r.suggestion is not None for r in replies] == [False, False, False, False, True]
     assert replies[-1].suggestion[1] == "Создание персонажа"
 
@@ -161,18 +172,18 @@ def test_profile_stats_from_view(db, fake_llm):
 
 def test_history_pages_and_saved_answer(db, fake_llm):
     user = make_user(db, 1014)
-    replies = [assistant.ask(db, user, f"Вопрос {i}", "question") for i in range(7)]
+    replies = [assistant.ask(db, user, f"Преимущество {i}", "question") for i in range(7)]
 
     first = answers.history(db, 1014, 1)
     assert (first.page, first.pages, first.total) == (1, 2, 7)
-    assert [item.question for item in first.items] == [f"Вопрос {i}" for i in range(6, 1, -1)]
+    assert [item.question for item in first.items] == [f"Преимущество {i}" for i in range(6, 1, -1)]
     last = answers.history(db, 1014, 99)
     assert last.page == 2
-    assert [item.question for item in last.items] == ["Вопрос 1", "Вопрос 0"]
+    assert [item.question for item in last.items] == ["Преимущество 1", "Преимущество 0"]
 
     saved = answers.saved_answer(db, 1014, replies[0].message_id)
     assert saved.content == "Бросьте **к20** [1]."
-    assert (saved.mode, saved.source_count) == ("question", 0)
+    assert (saved.mode, saved.source_count) == ("question", 1)
     assert answers.saved_answer(db, 9999, replies[0].message_id) is None
     assert answers.history(db, 9999, 1).items == []
 
@@ -211,6 +222,9 @@ def test_topic_is_detected_by_keywords(db):
         "UPDATE topics SET title = ''",
         "DELETE FROM messages",
         "DROP TABLE users",
+        "UPDATE users SET telegram_id = 1",
+        "UPDATE invite_codes SET expires_at = now()",
+        "INSERT INTO invite_codes (code_hash, uses_left, expires_at) VALUES ('x', 1, now())",
         "CREATE TABLE notes (id integer)",
     ],
 )

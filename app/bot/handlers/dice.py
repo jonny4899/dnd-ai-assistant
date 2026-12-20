@@ -14,7 +14,7 @@ from app.services import dice, users
 
 def _save(telegram_id: int, first_name: str, result: dice.Roll) -> None:
     with SessionLocal() as db:
-        dice.save(db, users.get_or_create(db, telegram_id, first_name), result)
+        dice.save(db, users.get(db, telegram_id, first_name), result)
 
 
 def _result_text(result: dice.Roll) -> str:

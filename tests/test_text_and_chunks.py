@@ -20,7 +20,7 @@ def test_query_drops_stop_words_and_adds_synonyms():
 
 
 def test_long_words_are_searched_by_prefix():
-    assert to_search_query("Как атаковать?") == "как | атаковать:*"
+    assert to_search_query("Как спрятаться?") == "как | спрятаться:*"
 
 
 def test_chunks_respect_size_and_sections():

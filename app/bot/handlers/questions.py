@@ -2,6 +2,7 @@
 
 import asyncio
 import html
+import logging
 from collections.abc import Callable
 
 from telegram import Update
@@ -18,23 +19,31 @@ from telegram.ext import (
 from app.bot import keyboards, texts
 from app.bot.common import answer_query, callback_arg, send_answer, show_screen
 from app.bot.formatting import to_telegram_html
+from app.config import settings
 from app.database import SessionLocal
 from app.services import answers, assistant, users
+from app.services.access import LimitError
 from app.services.llm import LLMError
 
+log = logging.getLogger(__name__)
+
 MAX_QUESTION = 2000
+
+# Кому модель отвечает прямо сейчас. Без этого один человек мог бы прислать
+# сотню сообщений подряд и занять модель для всех.
+_busy: set[int] = set()
 
 
 def _edition(telegram_id: int, first_name: str) -> str:
     with SessionLocal() as db:
-        user = users.get_or_create(db, telegram_id, first_name)
+        user = users.get(db, telegram_id, first_name)
         db.commit()
         return user.edition
 
 
 def _ask(telegram_id: int, first_name: str, question: str, mode: str) -> assistant.Reply:
     with SessionLocal() as db:
-        user = users.get_or_create(db, telegram_id, first_name)
+        user = users.get(db, telegram_id, first_name)
         return assistant.ask(db, user, question, mode)
 
 
@@ -61,17 +70,34 @@ async def run_assistant(
 ) -> None:
     """Показывает статус «Ищу ответ…», запускает модель и выводит ответ на месте статуса."""
     chat = update.effective_chat
-    status = await chat.send_message(status_text)
-    await chat.send_action(ChatAction.TYPING)
+    user_id = update.effective_user.id
+    if user_id in _busy:
+        await chat.send_message(texts.WAIT_FOR_ANSWER)
+        return
+
+    _busy.add(user_id)
     try:
+        status = await chat.send_message(status_text)
+        await chat.send_action(ChatAction.TYPING)
         # Модель отвечает несколько секунд, в отдельном потоке она не задерживает
         # сообщения других пользователей.
         reply = await asyncio.to_thread(work)
-    except LLMError as exc:
-        await status.edit_text(
-            texts.MODEL_ERROR.format(reason=html.escape(str(exc))), parse_mode=ParseMode.HTML
-        )
+    except LimitError:
+        await status.edit_text(texts.LIMIT_REACHED.format(limit=settings.daily_question_limit))
         return
+    except assistant.OffTopicError:
+        await status.edit_text(texts.OFF_TOPIC)
+        return
+    except assistant.NothingFoundError:
+        await status.edit_text(texts.NOTHING_FOUND)
+        return
+    except LLMError as exc:
+        # Подробности нужны администратору, ученику их показывать незачем.
+        log.error("Модель недоступна: %s", exc)
+        await status.edit_text(texts.MODEL_ERROR)
+        return
+    finally:
+        _busy.discard(user_id)
 
     text = to_telegram_html(reply.content)
     if reply.suggestion:

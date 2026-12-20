@@ -1,4 +1,4 @@
-"""ORM-модели. Таблицы, ограничения и права создаёт миграция migrations/versions/0001_initial.py."""
+"""ORM-модели. Таблицы, ограничения и права создают миграции в migrations/versions/."""
 
 from datetime import datetime
 
@@ -11,7 +11,7 @@ EDITIONS = ("2014", "2024")
 
 
 class User(Base):
-    """Пользователь бота. Определяется по Telegram ID, отдельной регистрации нет."""
+    """Зарегистрированный ученик. Строка появляется после ввода кода приглашения."""
 
     __tablename__ = "users"
 
@@ -19,6 +19,10 @@ class User(Base):
     telegram_id: Mapped[int] = mapped_column(BigInteger)
     first_name: Mapped[str] = mapped_column(String(64), default="")
     edition: Mapped[str] = mapped_column(String(4), default="2024")
+    is_blocked: Mapped[bool] = mapped_column(default=False)
+    last_seen_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now()
+    )
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
 
 

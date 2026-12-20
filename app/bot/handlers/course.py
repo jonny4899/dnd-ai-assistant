@@ -31,7 +31,7 @@ class TopicInfo:
 
 def _course(telegram_id: int, first_name: str) -> list[TopicInfo]:
     with SessionLocal() as db:
-        user = users.get_or_create(db, telegram_id, first_name)
+        user = users.get(db, telegram_id, first_name)
         items = progress.get_progress(db, user)
         db.commit()
         return [
@@ -42,7 +42,7 @@ def _course(telegram_id: int, first_name: str) -> list[TopicInfo]:
 
 def _set_status(telegram_id: int, first_name: str, topic_id: int, status: str) -> None:
     with SessionLocal() as db:
-        user = users.get_or_create(db, telegram_id, first_name)
+        user = users.get(db, telegram_id, first_name)
         topic = db.get(Topic, topic_id)
         if topic is not None:
             progress.set_status(db, user, topic, status)
@@ -54,7 +54,7 @@ def _lesson_topic(
 ) -> tuple[int, str] | None:
     """Тема урока: выбранная или следующая непройденная. Возвращает (id, название)."""
     with SessionLocal() as db:
-        user = users.get_or_create(db, telegram_id, first_name)
+        user = users.get(db, telegram_id, first_name)
         topic = db.get(Topic, topic_id) if topic_id else progress.next_topic(db, user)
         db.commit()
         return (topic.id, topic.title) if topic else None
@@ -62,7 +62,7 @@ def _lesson_topic(
 
 def _give_lesson(telegram_id: int, first_name: str, topic_id: int) -> assistant.Reply:
     with SessionLocal() as db:
-        user = users.get_or_create(db, telegram_id, first_name)
+        user = users.get(db, telegram_id, first_name)
         return assistant.give_lesson(db, user, db.get(Topic, topic_id))
 
 

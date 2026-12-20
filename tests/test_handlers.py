@@ -12,6 +12,8 @@ from telegram import Update
 from telegram.request import BaseRequest
 
 from app.bot.main import build
+from app.database import SessionLocal
+from app.services import access, users
 
 USER_ID = 5001
 CHAT = {"id": USER_ID, "type": "private"}
@@ -107,6 +109,9 @@ def button(data: str, update_id: int = 1, keyboard: list[str] | None = None) -> 
 
 @pytest.fixture
 def bot():
+    with SessionLocal() as db:
+        if users.find(db, USER_ID) is None:
+            access.add_user(db, USER_ID, "Арагорн")
     fake = FakeTelegram()
     application = build(fake)
     asyncio.run(application.initialize())
@@ -160,12 +165,14 @@ def test_compare_mode_waits_for_question(bot, fake_llm):
 def test_model_error_is_shown(bot, monkeypatch):
     from app.services import llm
 
-    def broken(_messages):
+    def broken_choose(_messages, _options):
         raise llm.LLMError("Ollama не отвечает")
 
-    monkeypatch.setattr(llm, "complete", broken)
+    monkeypatch.setattr(llm, "choose", broken_choose)
     fake = bot(text_message("Что такое преимущество?"))
-    assert "Модель сейчас недоступна" in fake.texts("editMessageText")[-1]
+    shown = fake.texts("editMessageText")[-1]
+    assert "Модель сейчас недоступна" in shown
+    assert "Ollama" not in shown
 
 
 def test_dice_roll_and_profile(bot):

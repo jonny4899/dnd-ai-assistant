@@ -8,17 +8,16 @@ from app.models import EDITIONS, ChatSession, User
 NAME_LENGTH = 64
 
 
-def get_or_create(db: Session, telegram_id: int, first_name: str) -> User:
-    """Находит пользователя по Telegram ID, при первом обращении создаёт запись."""
-    first_name = first_name[:NAME_LENGTH]
-    user = db.scalar(select(User).where(User.telegram_id == telegram_id))
-    if user is None:
-        user = User(telegram_id=telegram_id, first_name=first_name)
-        db.add(user)
-        db.flush()
-    elif user.first_name != first_name:
-        # Имя в Telegram можно поменять, поэтому оно обновляется при каждом обращении.
-        user.first_name = first_name
+def find(db: Session, telegram_id: int) -> User | None:
+    return db.scalar(select(User).where(User.telegram_id == telegram_id))
+
+
+def get(db: Session, telegram_id: int, first_name: str) -> User:
+    """Зарегистрированный ученик. Незнакомых отсеивает app/bot/handlers/access.py."""
+    user = db.scalars(select(User).where(User.telegram_id == telegram_id)).one()
+    # Имя в Telegram можно поменять, поэтому оно обновляется при каждом обращении.
+    if user.first_name != first_name[:NAME_LENGTH]:
+        user.first_name = first_name[:NAME_LENGTH]
     return user
 
 

@@ -8,7 +8,7 @@ from telegram.ext import Application, ContextTypes
 from telegram.request import BaseRequest
 
 from app.bot import texts
-from app.bot.handlers import course, dice, history, menu, profile, questions
+from app.bot.handlers import access, admin, course, dice, history, menu, profile, questions
 from app.config import settings
 from app.services import llm
 
@@ -70,7 +70,7 @@ def build(request: BaseRequest | None = None) -> Application:
     if request is not None:
         builder = builder.request(request).get_updates_request(request)
     application = builder.build()
-    for module in (menu, course, dice, history, profile, questions):
+    for module in (access, admin, menu, course, dice, history, profile, questions):
         module.register(application)
     application.add_error_handler(_on_error)
     return application

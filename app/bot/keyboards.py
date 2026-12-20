@@ -202,3 +202,34 @@ def clear_confirm() -> Markup:
             ]
         ]
     )
+
+
+def admin_users(items: list[tuple[int, str, bool]], page: int, has_next: bool) -> Markup:
+    """items: список (id, имя, заблокирован ли). Внизу листание страниц."""
+    rows = [
+        [
+            Button(
+                f"💀 {name}" if blocked else name or "без имени",
+                callback_data=f"user:{user_id}",
+                style=MAIN,
+            )
+        ]
+        for user_id, name, blocked in items
+    ]
+    nav = []
+    if page > 1:
+        nav.append(Button("◀️", callback_data=f"users:{page - 1}"))
+    if has_next:
+        nav.append(Button("▶️", callback_data=f"users:{page + 1}"))
+    if nav:
+        rows.append(nav)
+    rows.append([BACK_TO_MENU])
+    return Markup(rows)
+
+
+def admin_user(user_id: int, blocked: bool) -> Markup:
+    if blocked:
+        action = Button("Открыть доступ", callback_data=f"unblock:{user_id}", style=ACTION)
+    else:
+        action = Button("Заблокировать", callback_data=f"block:{user_id}", style=EXIT)
+    return Markup([[action], [Button("⬅️ К списку", callback_data="users:1", style=MAIN)]])
