@@ -1,12 +1,3 @@
-"""Перевод Markdown-ответа модели в HTML, который понимает Telegram.
-
-Telegram поддерживает только несколько тегов (b, i, code, pre и др.), списков,
-заголовков и таблиц в нём нет. Поэтому ответ разбирается построчно: заголовок
-становится жирной строкой, пункт списка получает маркер «•», таблица выводится
-карточками. Текст сначала экранируется, так что теги из ответа модели не могут
-сломать сообщение.
-"""
-
 import re
 from html import escape
 
@@ -23,7 +14,6 @@ CITATIONS_RE = re.compile(r"(?:\[\d{1,2}\])+")
 
 
 def _inline(text: str) -> str:
-    """Жирный, курсив и код внутри строки."""
     text = escape(text, quote=False)
     text = CODE_RE.sub(r"<code>\1</code>", text)
     text = BOLD_RE.sub(r"<b>\1</b>", text)
@@ -31,10 +21,8 @@ def _inline(text: str) -> str:
 
 
 def _table(lines: list[str]) -> str:
-    """Строка таблицы становится карточкой: первая ячейка жирным, дальше «2014: 1 час»."""
     rows = []
     for line in lines:
-        # Строку-разделитель вида |---|---| пропускаем.
         if re.fullmatch(r"[\s|:-]+", line):
             continue
         cells = line.strip().strip("|").split("|")
@@ -60,7 +48,6 @@ def to_telegram_html(text: str) -> str:
         line = lines[i].rstrip()
         stripped = line.strip()
         is_item = bool(BULLET_RE.match(line) or NUMBERED_RE.match(line))
-        # Список, который идёт сразу за текстом, отделяется от него пустой строкой.
         if is_item and not in_list and result and result[-1]:
             result.append("")
         in_list = is_item or (in_list and not stripped)
@@ -90,23 +77,17 @@ def to_telegram_html(text: str) -> str:
         elif stripped in ("---", "***", "___"):
             result.append("──────────")
         else:
-            # Цитата «> текст» выводится обычной строкой.
             result.append(_inline(stripped.removeprefix(">").strip()))
         i += 1
 
-    # Пустые строки между абзацами схлопываются до одной.
     html = re.sub(r"\n{3,}", "\n\n", "\n".join(result)).strip()
-    # Номера фрагментов «[1][3]» превращаются в «[1, 3]».
     return CITATIONS_RE.sub(lambda m: "[" + ", ".join(re.findall(r"\d+", m.group(0))) + "]", html)
 
 
 def split_message(html: str, limit: int = MAX_MESSAGE) -> list[str]:
-    """Делит длинный ответ на сообщения по границам абзацев."""
-    # Теги не пересекают границы абзацев, поэтому каждая часть остаётся корректным HTML.
     parts: list[str] = []
     current = ""
     for block in html.split("\n\n"):
-        # Абзац длиннее лимита режется по строкам.
         pieces = [block] if len(block) <= limit else block.split("\n")
         for piece in pieces:
             candidate = f"{current}\n\n{piece}" if current else piece

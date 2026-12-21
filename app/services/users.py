@@ -1,5 +1,3 @@
-"""Пользователи бота и их диалоги."""
-
 from sqlalchemy import select, text
 from sqlalchemy.orm import Session
 
@@ -13,16 +11,13 @@ def find(db: Session, telegram_id: int) -> User | None:
 
 
 def get(db: Session, telegram_id: int, first_name: str) -> User:
-    """Зарегистрированный ученик. Незнакомых отсеивает app/bot/handlers/access.py."""
     user = db.scalars(select(User).where(User.telegram_id == telegram_id)).one()
-    # Имя в Telegram можно поменять, поэтому оно обновляется при каждом обращении.
     if user.first_name != first_name[:NAME_LENGTH]:
         user.first_name = first_name[:NAME_LENGTH]
     return user
 
 
 def current_session(db: Session, user: User) -> ChatSession:
-    """Текущий диалог: последний начатый. Если диалогов ещё нет, создаётся новый."""
     session = db.scalar(
         select(ChatSession)
         .where(ChatSession.user_id == user.id)
@@ -37,13 +32,11 @@ def current_session(db: Session, user: User) -> ChatSession:
 
 
 def start_new_dialog(db: Session, user: User) -> None:
-    """Начинает новый диалог. Модель не будет видеть прошлые вопросы."""
     db.add(ChatSession(user_id=user.id))
     db.commit()
 
 
 def clear_history(db: Session, user: User) -> int:
-    """Удаляет все диалоги пользователя процедурой clear_history и возвращает их количество."""
     deleted = db.scalar(text("CALL clear_history(:user_id)"), {"user_id": user.id})
     db.commit()
     return deleted

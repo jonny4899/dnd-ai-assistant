@@ -1,5 +1,3 @@
-"""Сборка и запуск Telegram-бота."""
-
 import asyncio
 import logging
 
@@ -38,14 +36,11 @@ async def _warm_up_model() -> None:
 
 
 async def _on_startup(application: Application) -> None:
-    # Профиль бота в Telegram задаётся здесь, а не вручную через @BotFather,
-    # чтобы описание и команды всегда совпадали с кодом.
     await application.bot.set_my_commands(COMMANDS)
     await application.bot.set_my_description(texts.BOT_DESCRIPTION)
     await application.bot.set_my_short_description(texts.BOT_SHORT_DESCRIPTION)
     bot = await application.bot.get_me()
     log.info("Бот @%s запущен, модель %s", bot.username, settings.ollama_model)
-    # Загрузка модели занимает до минуты, поэтому идёт в фоне, пока бот уже работает.
     # Ссылка на задачу хранится в bot_data, иначе сборщик мусора может её удалить.
     application.bot_data["warm_up"] = asyncio.create_task(_warm_up_model())
 
@@ -55,12 +50,11 @@ async def _on_error(update: object, context: ContextTypes.DEFAULT_TYPE) -> None:
     if isinstance(update, Update) and update.effective_chat is not None:
         try:
             await update.effective_chat.send_message(texts.UNKNOWN_ERROR)
-        except Exception:  # сообщение об ошибке не должно ронять бота
+        except Exception:
             log.exception("Не удалось сообщить пользователю об ошибке")
 
 
 def build(request: BaseRequest | None = None) -> Application:
-    """Собирает приложение. request позволяет подменить HTTP-клиент в тестах."""
     builder = (
         Application.builder()
         .token(settings.telegram_bot_token)
@@ -77,7 +71,6 @@ def build(request: BaseRequest | None = None) -> Application:
 
 
 def run() -> None:
-    """Запускает бота и опрашивает Telegram, пока его не остановят (Ctrl+C)."""
     if not settings.telegram_bot_token:
         raise SystemExit("Не задан TELEGRAM_BOT_TOKEN в файле .env")
     logging.basicConfig(

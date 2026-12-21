@@ -1,11 +1,3 @@
-"""Очистка текста из PDF и подготовка поискового запроса.
-
-Словоформы («заклинание», «заклинаниями») сводит к основе сам PostgreSQL:
-и при индексации (to_tsvector), и в запросе (to_tsquery) используется русский
-словарь. Здесь к вопросу только добавляются русские аналоги распространённых
-обозначений (d20 → к20, HP → хиты), принятые в книгах.
-"""
-
 import re
 
 WORD_RE = re.compile(r"[a-zа-я0-9]+")
@@ -53,7 +45,6 @@ STOP_WORDS = set(
 
 
 def clean_text(text: str) -> str:
-    """Убирает типографские артефакты PDF: мягкие переносы, неразрывные пробелы и т. п."""
     text = text.replace("\xad\n", "").replace("\xad", "")
     text = text.replace(" ", " ").replace("\xa0", " ")
     text = text.replace("﻿", "").replace("​", "")
@@ -62,7 +53,6 @@ def clean_text(text: str) -> str:
 
 
 def to_search_query(question: str) -> str:
-    """Запрос для to_tsquery: любое из значимых слов вопроса, через ИЛИ (|)."""
     words = []
     for word in WORD_RE.findall(question.lower().replace("ё", "е")):
         if word in STOP_WORDS:
@@ -79,5 +69,4 @@ def to_search_query(question: str) -> str:
 
 
 def estimate_tokens(text: str) -> int:
-    """Приблизительное число токенов: для русского текста в среднем ~3,5 символа на токен."""
     return max(1, round(len(text) / 3.5))

@@ -1,18 +1,12 @@
-"""Полнотекстовый поиск фрагментов правил средствами PostgreSQL (tsvector, ts_rank)."""
-
 from sqlalchemy import select, text
 from sqlalchemy.orm import Session, joinedload
 
 from app.models import Document
 from app.services.text import to_search_query
 
-# Фрагменты заметно слабее лучшего обычно попадают в выдачу из-за одного общего
-# слова («Суточная потребность в пище» на вопрос про укрытие). Маленькая модель
-# путается в таком шуме, поэтому они отбрасываются.
+# Слабые фрагменты обычно находятся по одному общему слову и только путают модель.
 MIN_RELATIVE_SCORE = 0.7
 
-# ts_rank учитывает веса из search_vector: совпадение в названии раздела (вес A)
-# ценится в 10 раз выше, чем в тексте (вес D).
 SEARCH_SQL = text(
     """
     SELECT d.id, ts_rank(d.search_vector, q.query) AS score
@@ -27,7 +21,6 @@ SEARCH_SQL = text(
 
 
 def search_documents(db: Session, query: str, edition: str, limit: int) -> list[Document]:
-    """Возвращает наиболее релевантные фрагменты выбранной редакции."""
     tsquery = to_search_query(query)
     if not tsquery:
         return []

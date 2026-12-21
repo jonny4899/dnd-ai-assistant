@@ -1,5 +1,3 @@
-"""История: прошлые вопросы ученика по страницам и повторный показ ответа."""
-
 import asyncio
 import html
 
@@ -13,11 +11,10 @@ from app.database import SessionLocal
 from app.services import answers
 from app.services.assistant import Reply
 
-# Telegram обрезает длинную подпись кнопки на телефоне, поэтому вопрос сокращается заранее.
 LABEL_LENGTH = 40
 
 
-def _history(telegram_id: int, page: int) -> answers.HistoryPage:
+def _history(telegram_id, page):
     with SessionLocal() as db:
         return answers.history(db, telegram_id, page)
 
@@ -30,27 +27,27 @@ def _saved(telegram_id: int, message_id: int) -> tuple[Reply | None, str | None]
         )
 
 
-def _label(item: answers.HistoryItem) -> str:
-    question = item.question
+def _label(mode: str, question: str | None) -> str:
+    question = question or ""
     if len(question) > LABEL_LENGTH:
         question = question[: LABEL_LENGTH - 1].rstrip() + "…"
-    return f"{texts.HISTORY_ICONS[item.mode]} {question}"
+    return f"{texts.HISTORY_ICONS[mode]} {question}"
 
 
 async def show_history(update: Update, _context: ContextTypes.DEFAULT_TYPE) -> None:
     await answer_query(update)
     page = int(callback_arg(update)) if update.callback_query else 1
-    found = await asyncio.to_thread(_history, update.effective_user.id, page)
-    if not found.items:
+    rows, total = await asyncio.to_thread(_history, update.effective_user.id, page)
+    if not rows:
         await show_screen(update, texts.HISTORY_EMPTY, keyboards.back_to_menu())
         return
-    text = texts.HISTORY.format(total=found.total, page=found.page, pages=found.pages)
-    labels = [(item.message_id, _label(item)) for item in found.items]
-    await show_screen(update, text, keyboards.history(labels, found.page, found.pages))
+    pages = (total + answers.HISTORY_PAGE_SIZE - 1) // answers.HISTORY_PAGE_SIZE
+    text = texts.HISTORY.format(total=total, page=page, pages=pages)
+    labels = [(row.id, _label(row.mode, row.question)) for row in rows]
+    await show_screen(update, text, keyboards.history(labels, page, pages))
 
 
 async def show_answer(update: Update, _context: ContextTypes.DEFAULT_TYPE) -> None:
-    """Присылает сохранённый ответ новым сообщением с теми же кнопками, что и раньше."""
     await answer_query(update)
     message_id = int(callback_arg(update))
     reply, question = await asyncio.to_thread(_saved, update.effective_user.id, message_id)

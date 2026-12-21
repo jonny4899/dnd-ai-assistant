@@ -1,5 +1,3 @@
-"""Индексация документов из папки docs/ в базу данных."""
-
 import tomllib
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -54,7 +52,6 @@ def index_source(db: Session, entry: SourceEntry, docs_dir: Path) -> Source:
     db.add(source)
     db.flush()
     for index, chunk in enumerate(chunks):
-        # В базе номера страниц как в книге. У обложки номера нет, ей достаётся 1.
         db.add(
             Document(
                 source_id=source.id,
@@ -70,7 +67,6 @@ def index_source(db: Session, entry: SourceEntry, docs_dir: Path) -> Source:
 
 
 def index_all(db: Session, docs_dir: Path | None = None, log=print) -> None:
-    """Переиндексирует все документы из манифеста и удаляет исчезнувшие из него."""
     docs_dir = docs_dir or settings.docs_dir
     entries = read_manifest(docs_dir)
 

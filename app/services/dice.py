@@ -1,10 +1,3 @@
-"""Броски кубиков в принятой в D&D записи: «к20», «2к6+3», «d8-1».
-
-Запись «2к6+3» означает: бросить два шестигранных кубика и прибавить 3.
-Кроме обычных бросков есть бросок к20 с преимуществом и с помехой: бросаются
-два к20, в зачёт идёт больший или меньший результат.
-"""
-
 import random
 import re
 from dataclasses import dataclass
@@ -17,12 +10,11 @@ DICE = (4, 6, 8, 10, 12, 20, 100)
 MAX_COUNT = 20
 MAX_MODIFIER = 100
 
-# Буква кубика бывает русской («к», «д») или латинской («d», «k»).
 _NOTATION = re.compile(r"^(\d*)\s*[кkdд]\s*(\d+)\s*(?:([+-])\s*(\d+))?$", re.IGNORECASE)
 
 
 class DiceError(ValueError):
-    """Запись броска не распознана или выходит за допустимые пределы."""
+    pass
 
 
 @dataclass
@@ -31,9 +23,7 @@ class Roll:
     rolls: list[int]
     modifier: int
     total: int
-    # Значение на к20, которое пошло в зачёт; None, если бросали не один к20.
     d20_face: int | None = None
-    # Второй к20, отброшенный при преимуществе или помехе.
     dropped: int | None = None
 
     @property
@@ -49,7 +39,6 @@ def format_expression(count: int, sides: int, modifier: int = 0) -> str:
 
 
 def parse(expression: str) -> tuple[int, int, int]:
-    """Разбирает запись броска и возвращает (количество, грани, модификатор)."""
     match = _NOTATION.match(expression.strip())
     if match is None:
         raise DiceError("Не понял запись броска. Пример: 2к6+3")
@@ -82,7 +71,6 @@ def roll(count: int, sides: int, modifier: int = 0) -> Roll:
 
 
 def roll_d20(advantage: bool) -> Roll:
-    """Бросок к20 с преимуществом (advantage=True) или с помехой (False)."""
     first, second = random.randint(1, 20), random.randint(1, 20)
     kept = max(first, second) if advantage else min(first, second)
     dropped = second if kept == first else first

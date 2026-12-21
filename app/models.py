@@ -1,5 +1,3 @@
-"""ORM-модели. Таблицы, ограничения и права создают миграции в migrations/versions/."""
-
 from datetime import datetime
 
 from sqlalchemy import BigInteger, DateTime, ForeignKey, String, Text, func
@@ -11,8 +9,6 @@ EDITIONS = ("2014", "2024")
 
 
 class User(Base):
-    """Зарегистрированный ученик. Строка появляется после ввода кода приглашения."""
-
     __tablename__ = "users"
 
     id: Mapped[int] = mapped_column(primary_key=True)
@@ -27,8 +23,6 @@ class User(Base):
 
 
 class Source(Base):
-    """Исходный файл из папки docs/."""
-
     __tablename__ = "sources"
 
     id: Mapped[int] = mapped_column(primary_key=True)
@@ -40,8 +34,6 @@ class Source(Base):
 
 
 class Document(Base):
-    """Фрагмент книги, по которому идёт поиск."""
-
     __tablename__ = "documents"
 
     id: Mapped[int] = mapped_column(primary_key=True)
@@ -90,8 +82,6 @@ class Message(Base):
 
 
 class MessageSource(Base):
-    """Какие фрагменты книг были переданы модели при генерации ответа."""
-
     __tablename__ = "message_sources"
 
     message_id: Mapped[int] = mapped_column(ForeignKey("messages.id"), primary_key=True)
@@ -102,8 +92,6 @@ class MessageSource(Base):
 
 
 class Topic(Base):
-    """Тема учебного курса. Список заполняется миграцией."""
-
     __tablename__ = "topics"
 
     id: Mapped[int] = mapped_column(primary_key=True)
@@ -119,16 +107,15 @@ class LearningProgress(Base):
     user_id: Mapped[int] = mapped_column(ForeignKey("users.id"), primary_key=True)
     topic_id: Mapped[int] = mapped_column(ForeignKey("topics.id"), primary_key=True)
     status: Mapped[str] = mapped_column(String(12), default="not_started")
+    # При смене статуса время обновляет триггер из миграции 0003.
     last_interaction_at: Mapped[datetime] = mapped_column(
-        DateTime(timezone=True), server_default=func.now(), onupdate=func.now()
+        DateTime(timezone=True), server_default=func.now()
     )
 
     topic: Mapped[Topic] = relationship()
 
 
 class DiceRoll(Base):
-    """Бросок кубиков, сделанный в боте. Нужен для статистики в профиле."""
-
     __tablename__ = "dice_rolls"
 
     id: Mapped[int] = mapped_column(primary_key=True)

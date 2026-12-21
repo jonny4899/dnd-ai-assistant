@@ -1,5 +1,3 @@
-"""Тесты работают с отдельной базой dnd_test и не обращаются к сети."""
-
 import os
 from pathlib import Path
 
@@ -26,7 +24,6 @@ from app.services import llm  # noqa: E402
 
 @pytest.fixture(scope="session", autouse=True)
 def database():
-    # Каждый запуск начинается с пустой схемы.
     with owner_engine.begin() as connection:
         connection.execute(text("DROP SCHEMA public CASCADE"))
         connection.execute(text("CREATE SCHEMA public"))
@@ -36,7 +33,6 @@ def database():
 
 
 def _add_rules_fragment() -> None:
-    """Один фрагмент Книги игрока 2024, чтобы поиску было что находить."""
     with OwnerSession() as db:
         source = Source(
             filename="test.pdf", source_path="docs/test.pdf", title="Книга игрока", edition="2024"
@@ -59,7 +55,6 @@ def _add_rules_fragment() -> None:
 
 @pytest.fixture
 def fake_llm(monkeypatch):
-    """Подменяет модель: возвращает готовый ответ и запоминает, что ей отправили."""
     calls = []
 
     def complete(messages):
@@ -73,6 +68,5 @@ def fake_llm(monkeypatch):
 
 @pytest.fixture
 def db():
-    """Сессия под ролью бота, с теми же правами, что в работе."""
     with SessionLocal() as session:
         yield session

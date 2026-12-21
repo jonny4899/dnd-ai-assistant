@@ -1,5 +1,3 @@
-"""Экран администратора: активность, список учеников и блокировка."""
-
 import asyncio
 import html
 
@@ -19,14 +17,14 @@ def _is_admin(update: Update) -> bool:
     return update.effective_user.id == settings.admin_telegram_id
 
 
-def _overview(page: int) -> tuple[access.Activity, list[tuple[int, str, bool]], bool]:
+def _overview(page):
     with SessionLocal() as db:
         found, has_next = access.users_page(db, page)
         items = [(user.id, user.first_name, user.is_blocked) for user in found]
         return access.activity(db), items, has_next
 
 
-def _card(user_id: int) -> access.UserCard | None:
+def _card(user_id):
     with SessionLocal() as db:
         return access.user_card(db, user_id)
 

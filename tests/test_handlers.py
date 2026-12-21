@@ -1,9 +1,3 @@
-"""Обработчики бота целиком: от входящего обновления до запроса к Telegram.
-
-Вместо сети используется FakeTelegram: он запоминает вызовы методов Bot API
-и возвращает правдоподобные ответы.
-"""
-
 import asyncio
 import json
 
@@ -58,7 +52,6 @@ class FakeTelegram(BaseRequest):
         return [p.get("text") or p.get("caption", "") for e, p in self.calls if e == endpoint]
 
     def buttons(self) -> list[str]:
-        """callback_data кнопок из последнего сообщения с клавиатурой."""
         for _endpoint, params in reversed(self.calls):
             markup = params.get("reply_markup")
             if markup:
@@ -89,7 +82,6 @@ def text_message(text: str, update_id: int = 1) -> dict:
 
 
 def button(data: str, update_id: int = 1, keyboard: list[str] | None = None) -> dict:
-    """Нажатие кнопки data под сообщением с кнопками keyboard."""
     message = {"message_id": 50, "date": 0, "chat": CHAT, "text": "экран"}
     if keyboard:
         message["reply_markup"] = {
@@ -194,14 +186,12 @@ def test_lesson_and_completion(bot, fake_llm):
     done = next(b for b in lesson_buttons if b.startswith("done:"))
     fake = bot(button(done, keyboard=lesson_buttons))
     assert "пройдена" in fake.texts("sendMessage")[-1]
-    # Под уроком осталась только кнопка «Меню», «Тема пройдена» убрана.
     edited = [p for e, p in fake.calls if e == "editMessageReplyMarkup"][-1]
     remaining = [
         b["callback_data"] for row in edited["reply_markup"]["inline_keyboard"] for b in row
     ]
     assert remaining == ["menu+"]
 
-    # Нажатие без клавиатуры (например, её уже убрали) не должно ломать обработчик.
     fake = bot(button(done))
     assert "пройдена" in fake.texts("sendMessage")[-1]
 

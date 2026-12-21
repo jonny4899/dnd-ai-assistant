@@ -1,5 +1,3 @@
-"""Проверка доступа. Выполняется перед всеми остальными обработчиками."""
-
 import asyncio
 
 from sqlalchemy import func
@@ -14,7 +12,6 @@ from app.services import access, users
 
 
 def _status(telegram_id: int, first_name: str) -> str:
-    """Возвращает new, blocked или ok и отмечает время обращения."""
     with SessionLocal() as db:
         user = users.find(db, telegram_id)
         if user is None and telegram_id == settings.admin_telegram_id:
@@ -42,7 +39,6 @@ async def _deny(update: Update, text: str) -> None:
 
 
 async def check_access(update: Update, _context: ContextTypes.DEFAULT_TYPE) -> None:
-    """Пропускает дальше только зарегистрированных. Остальным предлагает ввести код."""
     tg_user, chat = update.effective_user, update.effective_chat
     if tg_user is None or chat is None or chat.type != chat.PRIVATE:
         raise ApplicationHandlerStop

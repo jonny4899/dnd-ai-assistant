@@ -1,5 +1,3 @@
-"""Учебный прогресс пользователя по темам курса."""
-
 from sqlalchemy import select, text
 from sqlalchemy.orm import Session, joinedload
 
@@ -23,12 +21,10 @@ DETECT_TOPIC = text(
 
 
 def progress_bar(done: int, total: int) -> str:
-    """Полоса прогресса из квадратов, по одному на тему: 🟩🟩⬜⬜⬜."""
     return "🟩" * done + "⬜" * (total - done)
 
 
 def get_progress(db: Session, user: User) -> list[LearningProgress]:
-    """Прогресс по всем темам в порядке курса. Недостающие записи создаются."""
     topics = db.scalars(select(Topic).order_by(Topic.position)).all()
     existing = {
         p.topic_id: p
@@ -57,7 +53,6 @@ def set_status(db: Session, user: User, topic: Topic, status: str) -> None:
 
 
 def touch(db: Session, user: User, topic: Topic) -> None:
-    """Отмечает, что ученик занимается темой. Пройденная тема остаётся пройденной."""
     for progress in get_progress(db, user):
         if progress.topic_id == topic.id and progress.status == "not_started":
             progress.status = "in_progress"
@@ -71,6 +66,5 @@ def next_topic(db: Session, user: User) -> Topic | None:
 
 
 def detect_topic(db: Session, question: str) -> Topic | None:
-    """Тема курса, к которой относится вопрос, по ключевым фразам тем."""
     topic_id = db.scalar(DETECT_TOPIC, {"question": question})
     return db.get(Topic, topic_id) if topic_id else None

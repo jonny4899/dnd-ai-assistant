@@ -1,11 +1,3 @@
-"""Нарезка извлечённых блоков на фрагменты для поиска.
-
-Фрагмент содержит 500–800 токенов связного текста одного раздела. Новый фрагмент
-начинается на заголовке, если текущий уже достаточно большой, или при
-превышении максимального размера. Соседние фрагменты перекрываются последним
-абзацем, чтобы правило на границе не потеряло контекст.
-"""
-
 import re
 from collections.abc import Iterable
 from dataclasses import dataclass
@@ -27,7 +19,6 @@ class Chunk:
 
 
 def _split_long(text: str) -> list[str]:
-    """Делит слишком длинный абзац по границам предложений."""
     sentences = re.split(r"(?<=[.!?…])\s+", text)
     pieces, current = [], ""
     for sentence in sentences:
@@ -46,12 +37,10 @@ def _tokens(parts: list[tuple[int, str]]) -> int:
 
 
 def _has_body(parts: list[tuple[int, str]]) -> bool:
-    """Есть ли во фрагменте что-то кроме заголовков."""
     return any(not text.startswith("### ") for _, text in parts)
 
 
 def _make_chunk(section: str, parts: list[tuple[int, str]]) -> Chunk:
-    """Собирает фрагмент. К пути раздела добавляется первый заголовок внутри фрагмента."""
     headings = [text[4:] for _, text in parts if text.startswith("### ")]
     label = section
     if headings:
@@ -64,9 +53,9 @@ def _make_chunk(section: str, parts: list[tuple[int, str]]) -> Chunk:
 
 def build_chunks(blocks: Iterable[Block]) -> list[Chunk]:
     chunks: list[Chunk] = []
-    parts: list[tuple[int, str]] = []  # (страница, текст) текущего фрагмента
+    parts: list[tuple[int, str]] = []
     section = ""
-    heading = ""  # последний заголовок внутри раздела
+    heading = ""
 
     for block in blocks:
         if block.section != section:

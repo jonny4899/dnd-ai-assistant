@@ -52,7 +52,6 @@ def test_callback_data_fits_telegram_limit():
 
 
 def test_every_button_has_handler():
-    """Каждая кнопка из клавиатур должна подходить хотя бы под один обработчик."""
     application = build()
     patterns = [
         handler.pattern

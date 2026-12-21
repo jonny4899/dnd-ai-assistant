@@ -1,11 +1,3 @@
-"""Клиент локальной языковой модели, запущенной в Ollama.
-
-Используется собственный API Ollama (/api/chat), а не OpenAI-совместимый: только
-в нём можно задать размер контекста (num_ctx) и выключить режим рассуждений
-(think). Модели qwen3.5 по умолчанию сначала рассуждают, и ответ из-за этого
-приходит в несколько раз дольше.
-"""
-
 import json
 import re
 
@@ -15,10 +7,9 @@ from app.config import settings
 
 
 class LLMError(Exception):
-    """Модель недоступна или вернула ошибку."""
+    pass
 
 
-# Если рассуждения всё же попадут в текст ответа, их нужно вырезать.
 _THINK_BLOCK = re.compile(r"<think>.*?</think>", re.DOTALL)
 
 
@@ -62,12 +53,10 @@ def _chat(messages: list[dict], **extra) -> str:
 
 
 def complete(messages: list[dict]) -> str:
-    """Отправляет диалог модели и возвращает текст ответа."""
     return _chat(messages)
 
 
 def choose(messages: list[dict], options: list[str]) -> str:
-    """Просит модель выбрать один вариант из списка. Другого текста она вернуть не может."""
     schema = {
         "type": "object",
         "properties": {"answer": {"type": "string", "enum": options}},
@@ -81,7 +70,6 @@ def choose(messages: list[dict], options: list[str]) -> str:
 
 
 def warm_up() -> None:
-    """Загружает модель в память заранее, чтобы первый ученик не ждал загрузки."""
     # Параметры те же, что в complete(), иначе Ollama перезагрузит модель
     # при первом же вопросе.
     _post(

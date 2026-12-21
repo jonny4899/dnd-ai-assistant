@@ -1,9 +1,5 @@
-"""Доступ к боту: регистрация по коду приглашения, дневной лимит, список учеников."""
-
 import hashlib
 import secrets
-from dataclasses import dataclass
-from datetime import datetime
 
 from sqlalchemy import select, text
 from sqlalchemy.orm import Session
@@ -38,8 +34,7 @@ ADD_USER = text(
     """
 )
 
-# Первый вопрос за день создаёт строку, следующие увеличивают счётчик.
-# Когда лимит исчерпан, условие WHERE не выполняется и запрос ничего не возвращает.
+# Когда лимит исчерпан, WHERE не выполняется и запрос ничего не возвращает.
 COUNT_QUESTION = text(
     """
     INSERT INTO daily_usage (user_id, questions)
@@ -78,29 +73,7 @@ USER_CARD = text(
 
 
 class LimitError(Exception):
-    """Дневной лимит вопросов исчерпан."""
-
-
-@dataclass
-class Activity:
-    total: int
-    day: int
-    week: int
-    month: int
-    blocked: int
-    questions_today: int
-
-
-@dataclass
-class UserCard:
-    id: int
-    telegram_id: int
-    first_name: str
-    created_at: datetime
-    last_seen_at: datetime
-    is_blocked: bool
-    questions: int
-    questions_today: int
+    pass
 
 
 def _hash(code: str) -> str:
@@ -108,7 +81,6 @@ def _hash(code: str) -> str:
 
 
 def create_code(db: Session, uses: int, days: int) -> str:
-    """Создаёт код приглашения. Показать его можно только сейчас: в базу идёт хеш."""
     code = secrets.token_hex(8).upper()
     db.execute(CREATE_CODE, {"code_hash": _hash(code), "uses": uses, "days": days})
     db.commit()
@@ -116,7 +88,6 @@ def create_code(db: Session, uses: int, days: int) -> str:
 
 
 def register(db: Session, telegram_id: int, first_name: str, code: str) -> bool:
-    """Регистрирует ученика, если код действует. Списание и запись идут одной транзакцией."""
     code_id = db.scalar(USE_CODE, {"code_hash": _hash(code)})
     if code_id is None:
         return False
@@ -133,18 +104,16 @@ def add_user(db: Session, telegram_id: int, first_name: str, code_id: int | None
 
 
 def count_question(db: Session, user: User) -> None:
-    """Засчитывает вопрос. Запись в базу попадёт вместе с ответом, общим commit."""
     params = {"user_id": user.id, "limit": settings.daily_question_limit}
     if db.scalar(COUNT_QUESTION, params) is None:
         raise LimitError
 
 
-def activity(db: Session) -> Activity:
-    return Activity(**db.execute(ACTIVITY).mappings().one())
+def activity(db: Session):
+    return db.execute(ACTIVITY).one()
 
 
-def users_page(db: Session, page: int) -> tuple[list[User], bool]:
-    """Ученики по дате последнего обращения и признак, что есть следующая страница."""
+def users_page(db: Session, page: int):
     found = db.scalars(
         select(User)
         .order_by(User.last_seen_at.desc(), User.id)
@@ -154,9 +123,8 @@ def users_page(db: Session, page: int) -> tuple[list[User], bool]:
     return list(found[:USERS_PAGE_SIZE]), len(found) > USERS_PAGE_SIZE
 
 
-def user_card(db: Session, user_id: int) -> UserCard | None:
-    row = db.execute(USER_CARD, {"user_id": user_id}).mappings().one_or_none()
-    return UserCard(**row) if row else None
+def user_card(db: Session, user_id: int):
+    return db.execute(USER_CARD, {"user_id": user_id}).one_or_none()
 
 
 def set_blocked(db: Session, user_id: int, blocked: bool) -> None:

@@ -1,5 +1,3 @@
-"""Регистрация, блокировка, дневной лимит и отказ отвечать не по теме."""
-
 import asyncio
 from concurrent.futures import ThreadPoolExecutor
 
@@ -18,7 +16,6 @@ ADMIN_ID = 7001
 
 @pytest.fixture
 def bot():
-    """Отправляет обновление от имени указанного пользователя."""
     fake = FakeTelegram()
     application = build(fake)
     asyncio.run(application.initialize())

@@ -1,5 +1,3 @@
-"""Броски кубиков: кнопки с готовыми кубиками и команда /roll для своей записи."""
-
 import asyncio
 
 from telegram import Update
@@ -58,7 +56,6 @@ async def roll_button(update: Update, _context: ContextTypes.DEFAULT_TYPE) -> No
 
 
 async def roll_command(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
-    """/roll 2к6+3 бросает заданные кубики, /roll без записи открывает экран кубиков."""
     expression = "".join(context.args or [])
     if not expression:
         await show_dice(update, context)

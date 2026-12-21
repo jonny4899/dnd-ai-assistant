@@ -1,5 +1,3 @@
-"""Сервисный слой: пользователи, ответы ассистента, источники, статистика."""
-
 import pytest
 from sqlalchemy import select, text
 from sqlalchemy.exc import ProgrammingError
@@ -40,14 +38,13 @@ def test_answer_is_saved_with_sources(db, fake_llm):
     assert reply.content == "Бросьте **к20** [1]."
     assert reply.source_count == 1
     refs = answers.sources(db, 1003, reply.message_id)
-    assert [(r.title, r.pages, r.section) for r in refs] == [
+    assert [(r.source.title, r.pages_label, r.section) for r in refs] == [
         ("Книга игрока", "стр. 12", "Правила › Преимущество")
     ]
 
 
 def test_wrong_reference_is_removed_from_answer(db, monkeypatch, fake_llm):
     user = make_user(db, 1021)
-    # Модели передан один фрагмент, а ссылается она ещё и на седьмой.
     monkeypatch.setattr(llm, "complete", lambda messages: "Бросьте к20 [1] дважды [7].")
     reply = assistant.ask(db, user, "Как работает преимущество?", "question")
     assert reply.content == "Бросьте к20 [1] дважды."
@@ -60,10 +57,9 @@ def test_page_image_takes_pdf_page_with_offset(db, monkeypatch):
     monkeypatch.setattr(answers, "read_manifest", lambda docs_dir: [entry])
     document_id = db.scalar(text("SELECT id FROM documents WHERE page_start = 12"))
 
-    image = answers.page_image(db, document_id)
+    _, document = answers.page_image(db, document_id)
 
-    # В книге страница 12, а в PDF перед ней ещё обложка.
-    assert image.page == 12
+    assert document.page_start == 12
     assert rendered == [13]
 
 
@@ -85,7 +81,6 @@ def test_history_is_reset_by_new_dialog(db, fake_llm):
     user = make_user(db, 1006)
     assistant.ask(db, user, "Что такое преимущество?", "question")
     assistant.ask(db, user, "А помеха?", "question")
-    # Системный промпт, прошлый вопрос, прошлый ответ, новый вопрос.
     assert len(fake_llm[-1]) == 4
 
     users.start_new_dialog(db, user)
@@ -96,7 +91,6 @@ def test_history_is_reset_by_new_dialog(db, fake_llm):
 def test_edition_filters_rules(db, fake_llm):
     user = make_user(db, 1007)
     users.set_edition(db, user, "2014")
-    # Тестовый фрагмент есть только в редакции 2024, без фрагментов модель не вызывается.
     with pytest.raises(assistant.NothingFoundError):
         assistant.ask(db, user, "Что такое преимущество?", "question")
     assert fake_llm == []
@@ -162,34 +156,32 @@ def test_profile_stats_from_view(db, fake_llm):
     dice.save(db, user, dice.Roll("к20", [20], 0, 20, d20_face=20))
     dice.save(db, user, dice.Roll("2к6", [3, 4], 0, 7))
 
-    profile = stats.user_profile(db, user.id)
-    assert (profile.questions, profile.comparisons, profile.lessons) == (1, 1, 0)
-    assert profile.dialogs == 1
-    assert (profile.topics_completed, profile.topics_total) == (1, 5)
-    assert (profile.dice_rolls, profile.natural_20, profile.natural_1) == (2, 1, 0)
-    assert profile.by_edition == {"2024": 2}
+    p = stats.user_profile(db, user.id)
+    assert (p["questions"], p["comparisons"], p["lessons"]) == (1, 1, 0)
+    assert p["dialogs"] == 1
+    assert (p["topics_completed"], p["topics_total"]) == (1, 5)
+    assert (p["dice_rolls"], p["natural_20"], p["natural_1"]) == (2, 1, 0)
+    assert p["by_edition"] == {"2024": 2}
 
 
 def test_history_pages_and_saved_answer(db, fake_llm):
     user = make_user(db, 1014)
     replies = [assistant.ask(db, user, f"Преимущество {i}", "question") for i in range(7)]
 
-    first = answers.history(db, 1014, 1)
-    assert (first.page, first.pages, first.total) == (1, 2, 7)
-    assert [item.question for item in first.items] == [f"Преимущество {i}" for i in range(6, 1, -1)]
-    last = answers.history(db, 1014, 99)
-    assert last.page == 2
-    assert [item.question for item in last.items] == ["Преимущество 1", "Преимущество 0"]
+    rows, total = answers.history(db, 1014, 1)
+    assert total == 7
+    assert [row.question for row in rows] == [f"Преимущество {i}" for i in range(6, 1, -1)]
+    rows, _ = answers.history(db, 1014, 2)
+    assert [row.question for row in rows] == ["Преимущество 1", "Преимущество 0"]
 
     saved = answers.saved_answer(db, 1014, replies[0].message_id)
     assert saved.content == "Бросьте **к20** [1]."
     assert (saved.mode, saved.source_count) == ("question", 1)
     assert answers.saved_answer(db, 9999, replies[0].message_id) is None
-    assert answers.history(db, 9999, 1).items == []
+    assert answers.history(db, 9999, 1) == ([], 0)
 
 
 def test_search_finds_other_word_forms(db):
-    # В вопросе «преимуществом», в книге «Преимущество»: основы слов сводит PostgreSQL.
     found = search_documents(db, "Как бросать с преимуществом?", "2024", 8)
     assert [d.section for d in found] == ["Правила › Преимущество"]
 
@@ -232,3 +224,19 @@ def test_bot_role_cannot_change_books_or_schema(db, sql):
     with pytest.raises(ProgrammingError, match="InsufficientPrivilege"):
         db.execute(text(sql))
     db.rollback()
+
+
+def test_trigger_updates_time_when_status_changes(db):
+    user = make_user(db, 1020)
+    topic = db.scalar(select(Topic).order_by(Topic.position))
+    progress.set_status(db, user, topic, "in_progress")
+    db.commit()
+    query = text(
+        "SELECT last_interaction_at FROM learning_progress WHERE user_id = :u AND topic_id = :t"
+    )
+    before = db.scalar(query, {"u": user.id, "t": topic.id})
+
+    progress.set_status(db, user, topic, "completed")
+    db.commit()
+
+    assert db.scalar(query, {"u": user.id, "t": topic.id}) > before

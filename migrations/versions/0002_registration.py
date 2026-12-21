@@ -13,34 +13,34 @@ branch_labels = None
 depends_on = None
 
 TABLES = """
--- Сам код нигде не хранится, только его хеш SHA-256.
+-- Сам код в базе не лежит, храним только его SHA-256.
 CREATE TABLE invite_codes (
-    id         integer GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
-    code_hash  char(64)    NOT NULL UNIQUE,
-    uses_left  integer     NOT NULL CHECK (uses_left >= 0),
+    id integer GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+    code_hash char(64) NOT NULL UNIQUE,
+    uses_left integer NOT NULL CHECK (uses_left >= 0),
     expires_at timestamptz NOT NULL,
     created_at timestamptz NOT NULL DEFAULT now()
 );
 
--- У тех, кто пользовался ботом до появления регистрации, invite_code_id пустой.
+-- У старых пользователей, которые пришли до регистрации, invite_code_id будет NULL.
 ALTER TABLE users
     ADD COLUMN invite_code_id integer REFERENCES invite_codes (id) ON DELETE SET NULL,
-    ADD COLUMN is_blocked     boolean     NOT NULL DEFAULT false,
-    ADD COLUMN last_seen_at   timestamptz NOT NULL DEFAULT now();
+    ADD COLUMN is_blocked boolean NOT NULL DEFAULT false,
+    ADD COLUMN last_seen_at timestamptz NOT NULL DEFAULT now();
 
 CREATE INDEX ix_users_invite_code_id ON users (invite_code_id);
 
--- Счётчик отдельно от messages: иначе лимит обнулялся бы при очистке истории.
+-- Считаем отдельно, а не по messages: иначе очистил историю, и лимит снова полный.
 CREATE TABLE daily_usage (
-    user_id   integer NOT NULL REFERENCES users (id) ON DELETE CASCADE,
-    day       date    NOT NULL DEFAULT CURRENT_DATE,
+    user_id integer NOT NULL REFERENCES users (id) ON DELETE CASCADE,
+    day date NOT NULL DEFAULT CURRENT_DATE,
     questions integer NOT NULL CHECK (questions > 0),
     PRIMARY KEY (user_id, day)
 );
 """
 
-# Коды создаёт только владелец схемы, бот может лишь списать одно использование.
-# В users бот меняет отдельные столбцы: подменить telegram_id он не может.
+# Создавать коды бот не может, только уменьшать uses_left. В users UPDATE дан
+# только на нужные столбцы, чтобы telegram_id поменять было нельзя.
 GRANTS = """
 GRANT SELECT, UPDATE (uses_left) ON invite_codes TO dnd_bot;
 GRANT SELECT, INSERT, UPDATE ON daily_usage TO dnd_bot;
@@ -51,7 +51,7 @@ GRANT UPDATE (first_name, edition, is_blocked, last_seen_at) ON users TO dnd_bot
 
 def upgrade() -> None:
     op.execute(TABLES)
-    # Последнее обращение и счётчики прежних учеников восстанавливаются по их сообщениям.
+    # Старым пользователям заполняем last_seen_at и счётчики по их сообщениям.
     op.execute(
         """
         UPDATE users u

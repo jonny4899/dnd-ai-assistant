@@ -1,15 +1,3 @@
-"""Инлайн-клавиатуры бота.
-
-Формат callback_data: «действие» или «действие:параметр», например «topic:3».
-Экраны меню открываются на месте, то есть бот редактирует то же сообщение.
-Кнопки под ответами модели открывают экран новым сообщением, чтобы ответ
-не пропал из чата. Такие callback_data заканчиваются на «+».
-
-Цвет кнопок: зелёная для главного действия на экране, красная для выхода
-на главную и удаления, остальные основного цвета. Цвета видны в Telegram,
-выпущенном после февраля 2026 года, в старых версиях кнопки обычные.
-"""
-
 from telegram import InlineKeyboardButton as Button
 from telegram import InlineKeyboardMarkup as Markup
 from telegram.constants import KeyboardButtonStyle as Style
@@ -25,7 +13,6 @@ BACK_TO_MENU = Button("🏠 На главную", callback_data="menu", style=EX
 
 
 def main_menu(edition: str, next_topic: tuple[int, str] | None = None) -> Markup:
-    """next_topic: следующая непройденная тема курса (id, название) или None."""
     rows = []
     if next_topic is not None:
         topic_id, title = next_topic
@@ -70,11 +57,13 @@ def editions(current: str) -> Markup:
         )
         for edition in EDITIONS
     ]
-    return Markup([buttons, [BACK_TO_MENU]])
+    books = [
+        Button(f"📥 Книга {edition} (PDF)", callback_data=f"book:{edition}") for edition in EDITIONS
+    ]
+    return Markup([buttons, books, [BACK_TO_MENU]])
 
 
 def answer(reply: Reply, lesson_topic_id: int | None = None) -> Markup:
-    """Кнопки под ответом модели."""
     rows = []
     first_row = []
     if reply.source_count:
@@ -99,7 +88,6 @@ def answer(reply: Reply, lesson_topic_id: int | None = None) -> Markup:
 
 
 def sources(document_ids: list[int]) -> Markup:
-    """Кнопки с номерами источников, по четыре в ряд."""
     buttons = [
         Button(f"📄 {number}", callback_data=f"page:{document_id}", style=MAIN)
         for number, document_id in enumerate(document_ids, start=1)
@@ -108,7 +96,6 @@ def sources(document_ids: list[int]) -> Markup:
 
 
 def history(items: list[tuple[int, str]], page: int, pages: int) -> Markup:
-    """items: список (id ответа, подпись кнопки). Внизу листание страниц."""
     rows = [
         [Button(label, callback_data=f"ans:{message_id}", style=MAIN)]
         for message_id, label in items
@@ -126,7 +113,6 @@ def history(items: list[tuple[int, str]], page: int, pages: int) -> Markup:
 
 
 def course(topics: list[tuple[int, str, str]]) -> Markup:
-    """topics: список (id, название, статус). Пройденные темы зелёные."""
     rows = [
         [
             Button(
@@ -205,7 +191,6 @@ def clear_confirm() -> Markup:
 
 
 def admin_users(items: list[tuple[int, str, bool]], page: int, has_next: bool) -> Markup:
-    """items: список (id, имя, заблокирован ли). Внизу листание страниц."""
     rows = [
         [
             Button(

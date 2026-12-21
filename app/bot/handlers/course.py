@@ -1,9 +1,6 @@
-"""Курс новичка: список тем, карточка темы, мини-уроки и отметка о прохождении."""
-
 import asyncio
 import html
 import logging
-from dataclasses import dataclass
 
 from telegram import InlineKeyboardMarkup, Update
 from telegram.constants import ParseMode
@@ -20,24 +17,12 @@ from app.services import assistant, progress, users
 log = logging.getLogger(__name__)
 
 
-@dataclass
-class TopicInfo:
-    id: int
-    number: int
-    title: str
-    description: str
-    status: str
-
-
-def _course(telegram_id: int, first_name: str) -> list[TopicInfo]:
+def _course(telegram_id, first_name):
     with SessionLocal() as db:
         user = users.get(db, telegram_id, first_name)
         items = progress.get_progress(db, user)
         db.commit()
-        return [
-            TopicInfo(p.topic.id, p.topic.position, p.topic.title, p.topic.description, p.status)
-            for p in items
-        ]
+        return items
 
 
 def _set_status(telegram_id: int, first_name: str, topic_id: int, status: str) -> None:
@@ -52,7 +37,6 @@ def _set_status(telegram_id: int, first_name: str, topic_id: int, status: str) -
 def _lesson_topic(
     telegram_id: int, first_name: str, topic_id: int | None
 ) -> tuple[int, str] | None:
-    """Тема урока: выбранная или следующая непройденная. Возвращает (id, название)."""
     with SessionLocal() as db:
         user = users.get(db, telegram_id, first_name)
         topic = db.get(Topic, topic_id) if topic_id else progress.next_topic(db, user)
@@ -66,48 +50,48 @@ def _give_lesson(telegram_id: int, first_name: str, topic_id: int) -> assistant.
         return assistant.give_lesson(db, user, db.get(Topic, topic_id))
 
 
-def _find(topics: list[TopicInfo], topic_id: int) -> TopicInfo | None:
-    return next((topic for topic in topics if topic.id == topic_id), None)
+def _find(items, topic_id):
+    return next((item for item in items if item.topic_id == topic_id), None)
 
 
 async def show_course(update: Update, _context: ContextTypes.DEFAULT_TYPE) -> None:
     await answer_query(update)
     tg_user = update.effective_user
-    topics = await asyncio.to_thread(_course, tg_user.id, tg_user.first_name)
-    done = sum(1 for topic in topics if topic.status == "completed")
+    items = await asyncio.to_thread(_course, tg_user.id, tg_user.first_name)
+    done = sum(1 for item in items if item.status == "completed")
     lines = [
         texts.COURSE_TOPIC_LINE.format(
-            icon=progress.STATUS_ICONS[topic.status],
-            number=topic.number,
-            title=html.escape(topic.title),
+            icon=progress.STATUS_ICONS[item.status],
+            number=item.topic.position,
+            title=html.escape(item.topic.title),
         )
-        for topic in topics
+        for item in items
     ]
     text = texts.COURSE.format(
-        bar=progress.progress_bar(done, len(topics)),
+        bar=progress.progress_bar(done, len(items)),
         done=done,
-        total=len(topics),
+        total=len(items),
         topics="\n".join(lines),
     )
-    markup = keyboards.course([(topic.id, topic.title, topic.status) for topic in topics])
+    markup = keyboards.course([(item.topic_id, item.topic.title, item.status) for item in items])
     await show_screen(update, text, markup)
 
 
 async def _render_topic(update: Update, topic_id: int) -> None:
     tg_user = update.effective_user
-    topics = await asyncio.to_thread(_course, tg_user.id, tg_user.first_name)
-    topic = _find(topics, topic_id)
-    if topic is None:
+    items = await asyncio.to_thread(_course, tg_user.id, tg_user.first_name)
+    item = _find(items, topic_id)
+    if item is None:
         return
     text = texts.TOPIC.format(
-        icon=progress.STATUS_ICONS[topic.status],
-        number=topic.number,
-        total=len(topics),
-        title=html.escape(topic.title),
-        description=html.escape(topic.description),
-        status=texts.TOPIC_STATUSES[topic.status],
+        icon=progress.STATUS_ICONS[item.status],
+        number=item.topic.position,
+        total=len(items),
+        title=html.escape(item.topic.title),
+        description=html.escape(item.topic.description),
+        status=texts.TOPIC_STATUSES[item.status],
     )
-    await show_screen(update, text, keyboards.topic(topic.id, topic.status))
+    await show_screen(update, text, keyboards.topic(topic_id, item.status))
 
 
 async def show_topic(update: Update, _context: ContextTypes.DEFAULT_TYPE) -> None:
@@ -116,7 +100,6 @@ async def show_topic(update: Update, _context: ContextTypes.DEFAULT_TYPE) -> Non
 
 
 async def change_status(update: Update, _context: ContextTypes.DEFAULT_TYPE) -> None:
-    """Кнопки карточки темы: «Отметить пройденной» и «Изучить заново»."""
     action = update.callback_query.data.partition(":")[0]
     topic_id = int(callback_arg(update))
     status = "completed" if action == "mark" else "in_progress"
@@ -127,7 +110,6 @@ async def change_status(update: Update, _context: ContextTypes.DEFAULT_TYPE) -> 
 
 
 async def start_lesson(update: Update, _context: ContextTypes.DEFAULT_TYPE) -> None:
-    """Урок по выбранной теме (кнопка) или по следующей непройденной (/lesson)."""
     await answer_query(update)
     tg_user = update.effective_user
     topic_id = int(callback_arg(update)) if update.callback_query else None
@@ -146,14 +128,12 @@ async def start_lesson(update: Update, _context: ContextTypes.DEFAULT_TYPE) -> N
 
 
 async def complete_from_lesson(update: Update, _context: ContextTypes.DEFAULT_TYPE) -> None:
-    """Кнопка «Тема пройдена» под уроком."""
     query = update.callback_query
     topic_id = int(callback_arg(update))
     tg_user = update.effective_user
     await asyncio.to_thread(_set_status, tg_user.id, tg_user.first_name, topic_id, "completed")
     await query.answer("Тема пройдена ✅")
 
-    # Убираем нажатую кнопку, остальные кнопки урока остаются.
     markup = query.message.reply_markup if query.message else None
     if markup is not None:
         rows = [
@@ -165,18 +145,18 @@ async def complete_from_lesson(update: Update, _context: ContextTypes.DEFAULT_TY
         except BadRequest as exc:
             log.debug("Кнопка под уроком не убрана: %s", exc)
 
-    topics = await asyncio.to_thread(_course, tg_user.id, tg_user.first_name)
-    current = _find(topics, topic_id)
-    following = next((t for t in topics if t.status != "completed"), None)
-    text = texts.TOPIC_COMPLETED.format(topic=html.escape(current.title if current else ""))
+    items = await asyncio.to_thread(_course, tg_user.id, tg_user.first_name)
+    current = _find(items, topic_id)
+    following = next((item for item in items if item.status != "completed"), None)
+    text = texts.TOPIC_COMPLETED.format(topic=html.escape(current.topic.title if current else ""))
     if following is not None:
-        text += "\n\n" + texts.NEXT_TOPIC.format(topic=html.escape(following.title))
+        text += "\n\n" + texts.NEXT_TOPIC.format(topic=html.escape(following.topic.title))
     else:
         text += "\n\n" + texts.COURSE_FINISHED
     await update.effective_chat.send_message(
         text,
         parse_mode=ParseMode.HTML,
-        reply_markup=keyboards.next_topic(following.id if following else None),
+        reply_markup=keyboards.next_topic(following.topic_id if following else None),
     )
 
 

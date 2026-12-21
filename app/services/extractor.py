@@ -1,17 +1,3 @@
-"""Извлечение структурированного текста из PDF.
-
-На выходе получается последовательность блоков (заголовок или абзац) с номером
-страницы и путём раздела по оглавлению книги, например
-«Глава 1. Правила игры › Сражение › Укрытие».
-
-Особенности вёрстки книг, которые здесь учитываются:
-* текст набран в две колонки, а врезки могут идти в потоке PDF не по порядку,
-  поэтому блоки упорядочиваются по колонке и вертикальной позиции;
-* колонтитулы (номер страницы, название главы) не несут смысла и отбрасываются;
-* заголовки определяются по размеру шрифта или набору прописными буквами;
-* оглавление PDF (закладки) задаёт иерархию разделов.
-"""
-
 import re
 from collections import Counter
 from collections.abc import Iterator
@@ -22,19 +8,16 @@ import pymupdf
 
 from app.services.text import clean_text
 
-# Доля высоты страницы, занятая колонтитулами сверху и снизу.
 HEADER_ZONE = 0.045
 FOOTER_ZONE = 0.94
-# Блок шире этой доли страницы считается растянутым на обе колонки.
 SPANNING_WIDTH = 0.6
-# Во сколько раз шрифт заголовка крупнее основного текста.
 HEADING_SCALE = 1.3
 
 
 @dataclass
 class Block:
     page: int
-    kind: str  # "heading" или "text"
+    kind: str
     text: str
     section: str
 
@@ -44,7 +27,6 @@ def _normalize_title(title: str) -> str:
 
 
 def _body_font_size(doc: pymupdf.Document) -> float:
-    """Размер основного текста: самый частый размер шрифта в книге."""
     sizes: Counter = Counter()
     step = max(1, doc.page_count // 40)
     for page in doc.pages(0, doc.page_count, step):
@@ -66,7 +48,6 @@ def _is_heading(text: str, size: float, body_size: float) -> bool:
 
 
 def _page_blocks(page: pymupdf.Page, body_size: float) -> list[tuple[str, str]]:
-    """Блоки страницы в порядке чтения: [(kind, text), ...]."""
     width, height = page.rect.width, page.rect.height
     raw_blocks = []
     for block in page.get_text("dict")["blocks"]:
@@ -110,7 +91,6 @@ def _page_blocks(page: pymupdf.Page, body_size: float) -> list[tuple[str, str]]:
 
 
 def _merge_split_headings(blocks: list[tuple[str, str]]) -> list[tuple[str, str]]:
-    """Склеивает заголовок, разбитый вёрсткой на две строки."""
     merged: list[tuple[str, str]] = []
     for kind, text in blocks:
         if kind == "heading" and merged and merged[-1][0] == "heading":
@@ -123,7 +103,6 @@ def _merge_split_headings(blocks: list[tuple[str, str]]) -> list[tuple[str, str]
 
 
 def _set_section(path: list[str], level: int, title: str) -> None:
-    """Ставит раздел на свой уровень, более глубокие уровни сбрасываются."""
     del path[level - 1 :]
     path.extend([""] * (level - 1 - len(path)))
     path.append(title)
@@ -132,7 +111,6 @@ def _set_section(path: list[str], level: int, title: str) -> None:
 def extract_pdf(path: Path) -> tuple[int, Iterator[Block]]:
     doc = pymupdf.open(path)
     body_size = _body_font_size(doc)
-    # Оглавление: номер страницы -> [(уровень, название раздела)].
     toc: dict[int, list[tuple[int, str]]] = {}
     for level, title, page, *_ in doc.get_toc():
         title = " ".join(clean_text(title).split())
@@ -170,9 +148,23 @@ def extract_pdf(path: Path) -> tuple[int, Iterator[Block]]:
 
 
 def render_page(path: Path, page_number: int, target: Path, dpi: int = 110) -> Path:
-    """Рисует страницу PDF в PNG, готовую картинку берёт из кеша."""
     if not target.exists():
         target.parent.mkdir(parents=True, exist_ok=True)
         with pymupdf.open(path) as doc:
             doc[page_number - 1].get_pixmap(dpi=dpi).save(target)
     return target
+
+
+def split_pdf(path: Path, parts: int, target_dir: Path) -> list[Path]:
+    targets = [target_dir / f"{path.stem} ({i} из {parts}).pdf" for i in range(1, parts + 1)]
+    if all(target.exists() for target in targets):
+        return targets
+    target_dir.mkdir(parents=True, exist_ok=True)
+    with pymupdf.open(path) as doc:
+        step = -(-doc.page_count // parts)
+        for i, target in enumerate(targets):
+            with pymupdf.open() as part:
+                last = min((i + 1) * step, doc.page_count) - 1
+                part.insert_pdf(doc, from_page=i * step, to_page=last)
+                part.save(target, garbage=3, deflate=True)
+    return targets

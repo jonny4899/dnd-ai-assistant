@@ -1,12 +1,3 @@
-"""Служебные команды проекта.
-
-python manage.py migrate   - создать или обновить схему базы данных
-python manage.py index     - проиндексировать документы из docs/
-python manage.py prepare   - миграции и индексация, если книги ещё не проиндексированы
-python manage.py invite    - создать код приглашения (--uses 30 --days 14)
-python manage.py runbot    - запустить Telegram-бота
-"""
-
 import argparse
 import sys
 

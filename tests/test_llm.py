@@ -1,5 +1,3 @@
-"""Клиент Ollama проверяется с подменённым httpx.post, без запуска модели."""
-
 import httpx
 import pytest
 

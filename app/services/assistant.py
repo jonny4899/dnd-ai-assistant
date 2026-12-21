@@ -1,5 +1,3 @@
-"""Логика ассистента: поиск по правилам, сборка промпта, вызов модели, сохранение ответа."""
-
 import re
 from dataclasses import dataclass
 
@@ -52,22 +50,19 @@ REFERENCE_RE = re.compile(r" ?\[(\d+)\]")
 
 
 class OffTopicError(Exception):
-    """Вопрос не относится к D&D."""
+    pass
 
 
 class NothingFoundError(Exception):
-    """В книгах нет подходящих фрагментов."""
+    pass
 
 
 @dataclass
 class Reply:
-    """Ответ ассистента в виде простых данных, без привязки к сессии базы."""
-
     message_id: int
     content: str
     mode: str
     source_count: int
-    # Тема, мини-урок по которой бот предлагает пройти: (id, название).
     suggestion: tuple[int, str] | None = None
 
 
@@ -126,7 +121,6 @@ def _retrieve(db: Session, query: str, edition: str, mode: str) -> list[Document
 
 
 def _drop_wrong_references(answer: str, count: int) -> str:
-    """Убирает ссылки на фрагменты, которых модель не получала: иногда она их выдумывает."""
     return REFERENCE_RE.sub(
         lambda match: match.group(0) if 1 <= int(match.group(1)) <= count else "", answer
     )
@@ -150,7 +144,6 @@ def _save_answer(
 
 
 def _lesson_hint(db: Session, user: User) -> Topic | None:
-    """Каждые N вопросов бот предлагает мини-урок по следующей непройденной теме."""
     asked = db.scalar(
         select(func.count(Message.id))
         .join(ChatSession)
@@ -162,13 +155,11 @@ def _lesson_hint(db: Session, user: User) -> Topic | None:
 
 
 def ask(db: Session, user: User, question: str, mode: str) -> Reply:
-    """Отвечает на вопрос в текущем диалоге. При LLMError в базу ничего не пишется."""
     access.count_question(db, user)
     session = users.current_session(db, user)
     edition = user.edition
     previous = _previous_question(session)
     if not is_about_game(question, previous):
-        # Отказ в диалог не попадает, но попытка засчитывается в дневной лимит.
         db.commit()
         raise OffTopicError
 

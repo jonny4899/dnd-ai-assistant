@@ -1,5 +1,3 @@
-"""Профиль ученика со статистикой и удаление истории диалогов."""
-
 import asyncio
 import html
 
@@ -12,7 +10,7 @@ from app.database import SessionLocal
 from app.services import stats, users
 
 
-def _profile(telegram_id: int, first_name: str) -> tuple[str, stats.Profile]:
+def _profile(telegram_id, first_name):
     with SessionLocal() as db:
         user = users.get(db, telegram_id, first_name)
         db.commit()
@@ -24,26 +22,24 @@ def _clear(telegram_id: int, first_name: str) -> int:
         return users.clear_history(db, users.get(db, telegram_id, first_name))
 
 
-def _profile_text(name: str, edition: str, profile: stats.Profile) -> str:
+def _profile_text(name: str, edition: str, p: dict) -> str:
     crits = by_edition = ""
-    if profile.natural_20 or profile.natural_1:
-        crits = texts.PROFILE_CRITS.format(
-            natural_20=profile.natural_20, natural_1=profile.natural_1
-        )
-    if profile.by_edition:
-        editions = ", ".join(f"{ed}: {count}" for ed, count in profile.by_edition.items())
+    if p["natural_20"] or p["natural_1"]:
+        crits = texts.PROFILE_CRITS.format(natural_20=p["natural_20"], natural_1=p["natural_1"])
+    if p["by_edition"]:
+        editions = ", ".join(f"{ed}: {count}" for ed, count in p["by_edition"].items())
         by_edition = texts.PROFILE_BY_EDITION.format(editions=editions)
     return texts.PROFILE.format(
         name=html.escape(name),
-        date=profile.registered_at.strftime("%d.%m.%Y"),
+        date=p["registered_at"].astimezone().strftime("%d.%m.%Y"),
         edition=edition,
-        dialogs=profile.dialogs,
-        questions=profile.questions,
-        comparisons=profile.comparisons,
-        lessons=profile.lessons,
-        topics_completed=profile.topics_completed,
-        topics_total=profile.topics_total,
-        dice_rolls=profile.dice_rolls,
+        dialogs=p["dialogs"],
+        questions=p["questions"],
+        comparisons=p["comparisons"],
+        lessons=p["lessons"],
+        topics_completed=p["topics_completed"],
+        topics_total=p["topics_total"],
+        dice_rolls=p["dice_rolls"],
         crits=crits,
         by_edition=by_edition,
     )
